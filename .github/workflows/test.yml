@@ -7,7 +7,8 @@ name: Tests
 #
 # The release workflows (docker-build, server-release, mobile-release) call this
 # one on a tag push, and build nothing until it passes. A pull request or a push
-# to main already ran it here, so they do not run it again.
+# to main already ran it here, so they do not run it again, except that this
+# fork's docker-build also calls it on main, to gate the deploy.
 #
 # Each job installs only its own package. No scan models or catalogs exist on a
 # runner, which is the state of a fresh install: model-dependent unit tests skip

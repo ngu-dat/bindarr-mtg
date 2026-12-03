@@ -22,11 +22,11 @@ concurrency:
 
 jobs:
   # A release (a v* tag) is tested here first, because test.yml runs on pull
-  # requests and main, not on tags. A pull request or a push to main has just
-  # run the same suites in test.yml, so for those this job is skipped rather
-  # than repeating them (it used to re-run unit, e2e and lint on every one).
+  # requests and main, not on tags. This fork also tests pushes to main here,
+  # although test.yml runs them too: main is deployed, and only a job in this
+  # workflow can hold back the build and deploy. Pull requests skip it.
   tests:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/test.yml
     permissions:
       contents: read
@@ -237,7 +237,9 @@ jobs:
   deploy:
     name: Deploy published image to Bindarr server
     needs: merge
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # !cancelled() with an explicit result check: a plain condition also skips
+    # this job whenever any job further up the chain was skipped.
+    if: ${{ !cancelled() && needs.merge.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

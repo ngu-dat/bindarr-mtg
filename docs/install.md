@@ -53,6 +53,8 @@ Publish only the one you use. Behind a proxy, drop `3443` and set `TRUST_PROXY=1
 
 The HTTPS certificate is self-signed, so each device warns once (**Advanced → Proceed**; on iOS, **Show Details → Visit this website**). To use your own, mount it and set `SSL_CERT_PATH` and `SSL_KEY_PATH`.
 
+On the self-signed port the app runs without its offline mode (the service worker that keeps the last-loaded collection readable without a connection). Safari would register the worker but then send its requests without the certificate exception you accepted, so every request failed with "Load failed". With your own certificate or a reverse proxy, offline mode works as usual.
+
 This fork publishes multi-architecture images to the [GHCR package](https://github.com/ngu-dat/bindarr-mtg/pkgs/container/bindarr-mtg). Use `edge` to follow `main`; pushes are deployed to the configured server only after the build and smoke tests pass.
 
 ### Image tags
@@ -60,7 +62,7 @@ This fork publishes multi-architecture images to the [GHCR package](https://gith
 | Tag | Points at |
 | --- | --- |
 | `latest` | The newest versioned release. |
-| `1.10`, `1.10.1` | A specific release. |
+| `1.10`, `1.10.4` | A specific release. |
 | `edge` | The newest `main` commit from this fork. |
 | `sha-<short>` | One exact commit. |
 

@@ -7,6 +7,7 @@ import { onActivateKey, useEscape } from '../utils/a11y';
 import { useMultiSelect } from '../utils/useMultiSelect';
 import { langName } from '../utils/languages';
 import { resolveCardPrice } from '../utils/resolveCardPrice';
+import { loadStoredUser } from '../utils/storedUser';
 import { nextCamera } from '../utils/cameraPick';
 import { isDeviceMode } from '../apiBase';
 import { useT } from '../utils/i18n';
@@ -205,7 +206,7 @@ function CameraScanner({ onAddSuccess, showToast }) {
     },
   });
   const {
-    isDrawerOpen, closeDrawer, openQuickAdd, autoAddCard, addLanguage,
+    isDrawerOpen, closeDrawer, openQuickAdd, autoAddCard, addLanguage, learnPaid,
   } = flow;
   // A recent-scan tile whose runner-up matches are open for correction. Scanning
   // a whole set means many near-identical cards, and the one in hand is regularly
@@ -609,11 +610,11 @@ function CameraScanner({ onAddSuccess, showToast }) {
 
   // The foil/normal switch on a scan tile: scanning cannot tell the finish
   // apart, so this is the one-tap fix. Every row the tile stands for is
-  // re-filed, with the purchase price taken from the new finish (as an add
-  // does). Anything not 'Normal' switches to 'Normal'.
+  // re-filed. The price paid follows the new finish unless the owner turned the
+  // default price paid off. Anything not 'Normal' switches to 'Normal'.
   const togglePrinting = async (item) => {
     const next = item.printing === 'Normal' ? 'Holofoil' : 'Normal';
-    const price = resolveCardPrice(item, next);
+    const price = loadStoredUser()?.default_price_paid === false ? undefined : resolveCardPrice(item, next);
     const ids = item.member_ids?.length ? item.member_ids : [item.entry_id];
     try {
       const results = await Promise.all(ids.map(id => fetch(`/api/collection/${id}`, {
@@ -628,7 +629,7 @@ function CameraScanner({ onAddSuccess, showToast }) {
       }
       const placed = results.find(r => r.placement?.label)?.placement?.label;
       setRecentScans(prev => prev.map(s => (s.entry_id !== item.entry_id ? s : {
-        ...s, printing: next, purchase_price: price, ...(placed ? { placementLabel: placed } : {}),
+        ...s, printing: next, ...(price === undefined ? {} : { purchase_price: price }), ...(placed ? { placementLabel: placed } : {}),
       })));
       onAddSuccess();
     } catch (err) {
@@ -655,7 +656,8 @@ function CameraScanner({ onAddSuccess, showToast }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           card_id: card.id, quantity: item.quantity || 1, condition: item.condition, printing: item.printing,
-          language: addLanguage(card), purchase_price: resolveCardPrice(card, item.printing), location_id: null,
+          // No price paid, as for any auto-add: the owner's default applies.
+          language: addLanguage(card), location_id: null,
         }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -668,10 +670,11 @@ function CameraScanner({ onAddSuccess, showToast }) {
       setRecentScans(prev => prev.map(s => (s.entry_id !== item.entry_id ? s : {
         ...card, card_id: card.id, placementLabel: data.placement?.label || null, entry_id: data.id, member_ids: data.ids,
         quantity: item.quantity, condition: item.condition, printing: item.printing, language: addLanguage(card),
-        purchase_price: resolveCardPrice(card, item.printing), location_id: null,
+        purchase_price: null, location_id: null,
         alternatives: others.map(asAlternative),
         uncertain: false,
       })));
+      learnPaid([data.id]);
       setCorrectingScan(null);
       onAddSuccess();
     } catch (err) {

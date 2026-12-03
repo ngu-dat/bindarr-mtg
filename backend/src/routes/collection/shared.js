@@ -60,8 +60,9 @@ class AddCardError extends Error {
 const GRADERS = ['Raw', 'PSA', 'BGS', 'CGC', 'SGC', 'TAG'];
 // Mirror the collection.condition / collection.printing CHECK constraints in db.js:
 // a value outside them fails at the INSERT/UPDATE, which surfaced as a 500.
-const CONDITIONS = ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged'];
-const PRINTINGS = ['Normal', 'Holofoil', 'Reverse Holofoil', '1st Edition', 'Promo'];
+// Both lists live in shared/copyAttributes.mjs, with which finishes each game has
+// (games.printingsFor): a Magic card cannot be a Reverse Holofoil.
+const { CONDITIONS, PRINTINGS, COPY_FLAGS } = require('../../../../shared/copyAttributes.mjs');
 // What a request may say for list_type. Every copy is 'collection': wanted cards
 // live on the Lists feature's default Wishlist (utils/defaultWishlist.js), not in
 // the collection. 'wishlist' is still accepted because older apps send it to move
@@ -101,6 +102,32 @@ function readPurchasePrice(value) {
   return { value: n };
 }
 
+// When a copy was added, as its owner corrects it (the single edit and the bulk
+// action): an ISO 8601 instant ('2024-03-09T18:30:00.000Z', an offset instead of
+// Z is fine), or what the column itself holds and GET /collection returns
+// ('2024-03-09 18:30:00', UTC without a zone), or a bare day (midnight UTC).
+// Stored the way CURRENT_TIMESTAMP writes it, so text comparison still orders the
+// column. An invalid date (like a Feb 31st) is refused as is one past tomorrow... a 
+// day's grace covers a client whose clock or zone runs ahead, and no card was added 
+// later than that.
+// Returns { value } or { error }.
+const ADDED_AT_ERROR = 'added_at must be a date and time that is not in the future';
+const ADDED_AT_SHAPE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+function readAddedAt(raw) {
+  const match = typeof raw === 'string' ? ADDED_AT_SHAPE.exec(raw.trim()) : null;
+  if (!match) return { error: ADDED_AT_ERROR };
+  const [, year, month, day, hour = '00', minute = '00', second = '00', zone] = match;
+  const wall = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
+  // The wall-clock reading as UTC must print back unchanged: Date would turn
+  // February 30th into March 2nd and hour 25 into the next day.
+  const asUtc = new Date(`${wall}Z`);
+  if (Number.isNaN(asUtc.getTime()) || asUtc.toISOString().slice(0, 19) !== wall) return { error: ADDED_AT_ERROR };
+  const instant = zone && zone !== 'Z' ? new Date(`${wall}${zone}`) : asUtc;
+  if (Number.isNaN(instant.getTime()) || instant.getUTCFullYear() < 1900) return { error: ADDED_AT_ERROR };
+  if (instant.getTime() > Date.now() + 24 * 60 * 60 * 1000) return { error: ADDED_AT_ERROR };
+  return { value: instant.toISOString().slice(0, 19).replace('T', ' ') };
+}
+
 // A sealed unit id is only ever linked to a card when the unit belongs to the
 // same user. Shared by every write path (single add, bulk add, edit), so none of
 // them can link a card to, and then read through, another user's purchase.
@@ -119,6 +146,12 @@ async function cardIdForLanguage(cardId, language) {
   return localized.id;
 }
 
+// Whether `printing` is one of `game`'s finishes. A copy of a game this install
+// does not know may be any of them (games.printingsFor), as it always could.
+function printingAllowed(game, printing) {
+  return require('../../utils/games').printingsFor(game).includes(printing);
+}
+
 module.exports = {
   conflictingSealedLinks,
   attachOwnedQty,
@@ -126,9 +159,12 @@ module.exports = {
   GRADERS,
   CONDITIONS,
   PRINTINGS,
+  COPY_FLAGS,
+  printingAllowed,
   LIST_TYPES,
   moveCopiesToWishlist,
   readPurchasePrice,
+  readAddedAt,
   ownsSealedUnit,
   cardIdForLanguage,
 };

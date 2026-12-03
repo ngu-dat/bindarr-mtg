@@ -252,6 +252,10 @@ async function runTests() {
     const bobShare = await req('GET', `/api/shared/${ids.shareB}`);
     assert.strictEqual(bobShare.status, 200);
     noLeak(bobShare, 'Bob\'s public share');
+    // The shared page's Scryfall-syntax search is only on for rows that say
+    // their game.
+    assert.ok(bobShare.json.collection.length > 0 && bobShare.json.collection.every(c => c.game && 'type_line' in c && 'price_currency' in c),
+      'shared rows lack the columns the syntax search reads');
   });
 
   await testCase('F9-TC3', 'Bob cannot change or delete Alice\'s storage', async () => {

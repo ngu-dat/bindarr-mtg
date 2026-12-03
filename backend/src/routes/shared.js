@@ -175,6 +175,9 @@ async function collectionRows(ownerId, tradeOnly, shareLocations, { tagId = null
       cc.price_reverse_holofoil,
       cc.price_1st_edition,
       cc.price_etched,
+      cc.price_currency,
+      -- The page offers the syntax search only when it sees Magic rows.
+      cc.game,
       -- What the Scryfall-syntax search box matches the shared rows against
       -- (t:creature c:g cmc<=3), the same card columns the owner's grid loads.
       -- Card facts only: nothing here is about the owner's copy.
@@ -221,7 +224,8 @@ async function wishlistRows(ownerId) {
            i.added_at,
            cc.name, cc.printed_name, cc.supertype, cc.subtypes, cc.types, cc.color_identity, cc.rarity,
            cc.set_id, cc.set_name, cc.number, cc.image_url, cc.orientation, cc.game, cc.language,
-           cc.price_trend, cc.price_currency
+           cc.price_trend, cc.price_currency,
+           cc.cmc, cc.type_line, cc.oracle_text, cc.mana_cost, cc.power, cc.toughness, cc.loyalty, cc.keywords
       FROM card_list_items i
       JOIN card_cache cc ON cc.id = i.card_id
      WHERE i.list_id = ?
